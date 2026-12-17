@@ -26,8 +26,8 @@ internal class DisableVerticalCameraInCockpitFix(ConfigFile config) : Configurab
         var getAxisMethod = AccessTools.Method(typeof(Player), nameof(Player.GetAxis),
             [typeof(string)]);
         
-        var virtualJoystickEnabledField =
-            AccessTools.Field(typeof(PlayerSettings), nameof(PlayerSettings.virtualJoystickEnabled));
+        var viewOffsetField =
+            AccessTools.Field(typeof(CameraCockpitState), nameof(CameraCockpitState.viewOffset));
         
         matcher.MatchForward(false,
             new CodeMatch(OpCodes.Ldsfld, playerInputField),
@@ -38,12 +38,12 @@ internal class DisableVerticalCameraInCockpitFix(ConfigFile config) : Configurab
         var blockStart = matcher.Pos;
         
         matcher.MatchForward(false,
-            new CodeMatch(OpCodes.Ldsfld, virtualJoystickEnabledField)
+            new CodeMatch(OpCodes.Stfld, viewOffsetField)
         ).ThrowIfInvalid("Couldn't find start of block after Move Vertical pattern.");
         
         var blockEnd = matcher.Pos;
         
-        matcher.RemoveInstructionsInRange(blockStart, blockEnd - 1);
+        matcher.RemoveInstructionsInRange(blockStart, blockEnd);
         
         return matcher.InstructionEnumeration();
     }
