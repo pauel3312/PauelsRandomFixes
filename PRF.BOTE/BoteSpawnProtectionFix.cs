@@ -140,7 +140,7 @@ internal class BOTESpawnProtection(ConfigFile config) : PRF::PRF.ConfigurableFix
         var rb = aircraft.rb;
         var surfaceNormal = Vector3.up;
         var springThrust = __instance.spring * __instance.maxHeight;
-        var verticalSpeed = Vector3.Dot(rb.velocity, -surfaceNormal);
+        var verticalSpeed = Vector3.Dot(rb.linearVelocity, -surfaceNormal);
         var dampingThrust = __instance.damp * verticalSpeed;
         var recoveryThrust = Mathf.Max(springThrust + dampingThrust, 0f);
         __instance.currentThrust = recoveryThrust;
