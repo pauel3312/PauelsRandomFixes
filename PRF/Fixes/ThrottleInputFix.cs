@@ -134,9 +134,15 @@ internal class ThrottleInputFix : ConfigurableFix
         if (__instance is { hasUsedThrottle: false, simulatedThrottle: > 0 })
         {
             __instance.hasUsedThrottle = true;
+#if DEBUG
             var field = AccessTools.Field(__instance.GetType(), "<OnFirstThrottleUse>k__BackingField");
             if (field.GetValue(__instance) is System.Action firstThrottleUse)
                 firstThrottleUse.Invoke();
+#else
+            var field = AccessTools.Field(typeof(PilotPlayerState), nameof(PilotPlayerState.OnFirstThrottleUse));
+            if (field.GetValue(__instance) is System.Action<bool> firstThrottleUse)
+                firstThrottleUse.Invoke(false);
+#endif
         }
         return false;
     }
