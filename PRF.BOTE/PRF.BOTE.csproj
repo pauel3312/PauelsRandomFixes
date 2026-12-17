@@ -4,7 +4,7 @@
         <!-- General Project Information -->
         <TargetFramework>net48</TargetFramework>
         <AssemblyName>Pauel3312.PauelsRandomFixes.Bote</AssemblyName>
-        <RootNamespace>BoteFixes</RootNamespace>
+        <RootNamespace>PRF.BOTE</RootNamespace>
         <PackageId>Pauel3312.PRF.Bote</PackageId>
         <Title>PauelsRandomNuclearOptionFixes-Bote</Title>
         <Version>0.34.2.0</Version>

@@ -5,7 +5,7 @@ using HarmonyLib;
 using NuclearOption.Jobs;
 using UnityEngine;
 
-namespace PRF.Fixes;
+namespace PRF.BOTE;
 
 extern alias PRF;
 

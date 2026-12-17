@@ -1,7 +1,6 @@
 #if CLIENT
 using BepInEx.Configuration;
 using HarmonyLib;
-using JetBrains.Annotations;
 using Rewired;
 using UnityEngine;
 
@@ -26,7 +25,6 @@ internal class ThrottleInputFix : ConfigurableFix
     private static ConfigEntry<int> _relativeDetentHoldMilliseconds = null!;
     
     private static ThrottleInputKind _lastThrottleInputKind;
-    private static bool? _analogueIncrementalRelativeOverride;
     
     private const float DetentOffset = 0.0001f;
     private static bool _hasAirbrakeDetent;
@@ -115,34 +113,6 @@ internal class ThrottleInputFix : ConfigurableFix
         "Also fixes relative throttle going into negative range, causing it to \"stick\" where you need to first " +
         // ReSharper disable once UseVerbatimString
         "increment it for a while before it comes out of this zone and starts going up from 0%.";
-    
-    private static AnalogueIncrementalInputMode GetAnalogueIncrementalInputMode()
-    {
-        if (!_analogueIncrementalRelativeOverride.HasValue)
-            return _analogueIncrementalInputMode.Value;
-        
-        return _analogueIncrementalRelativeOverride.Value
-            ? AnalogueIncrementalInputMode.Relative
-            : AnalogueIncrementalInputMode.Absolute;
-    }
-    
-    // "API" for optional companion mods, null = use configured mode, true = Relative, false = Absolute
-    [UsedImplicitly]
-    internal static void SetAnalogueIncrementalInputModeOverride(bool? relative)
-    {
-        _analogueIncrementalRelativeOverride = relative;
-    }
-    
-    internal static bool? GetAnalogueIncrementalInputModeOverride() =>
-        _analogueIncrementalRelativeOverride;
-    
-    internal static bool GetEffectiveAnalogueIncrementalInputMode() =>
-        ShouldUseRelativeHandling(ThrottleInputKind.IncrementalAxis);
-    
-    // I think exposing a 1.0 as default to users is more meaningful so calibrate the default 3 units/s movement to 1.0
-    // instead of a more cryptic 3.0 default or explaining that -1 to 1 is 2 units so at 3 u/s it takes 0.67s on 3.0 to
-    // move it from 0% to 100%, instead it's just 1.0 as "normal rate"
-    private static float GetRelativeSensitivity() => _relativeSensitivity.Value * 3f;
     
     [HarmonyPatch(typeof(PilotPlayerState), nameof(PilotPlayerState.PlayerThrottleAxis1Controls))]
     [HarmonyPrefix]
@@ -235,7 +205,7 @@ internal class ThrottleInputFix : ConfigurableFix
         {
             ThrottleInputKind.IncrementalButton => true,
             ThrottleInputKind.IncrementalAxis =>
-                GetAnalogueIncrementalInputMode() == AnalogueIncrementalInputMode.Relative,
+                _analogueIncrementalInputMode.Value == AnalogueIncrementalInputMode.Relative,
             _ => false
         };
     }
@@ -249,7 +219,7 @@ internal class ThrottleInputFix : ConfigurableFix
         {
             ThrottleInputKind.FullAxis => true,
             ThrottleInputKind.IncrementalAxis =>
-                GetAnalogueIncrementalInputMode() == AnalogueIncrementalInputMode.Absolute,
+                _analogueIncrementalInputMode.Value == AnalogueIncrementalInputMode.Absolute,
             _ => false
         };
     }
