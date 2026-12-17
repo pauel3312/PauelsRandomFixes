@@ -20,6 +20,7 @@ public class PRF : BaseUnityPlugin
     /// </summary>
     public new static ManualLogSource Logger { get; private set; } = null!;
     
+    // ReSharper disable once CollectionNeverQueried.Local
     private static List<ConfigurableFix> Fixes { get; } = [];
     
     private void Awake()

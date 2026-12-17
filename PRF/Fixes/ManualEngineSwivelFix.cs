@@ -343,7 +343,7 @@ internal class ManualEngineSwivelFix : ConfigurableFix
             return inputPlayer.GetButtonDown(inputName);
         
         // Short press still toggles NV
-        if (inputPlayer.GetButtonTimedPressUp(inputName, 0f, PlayerSettings.clickDelay))
+        if (inputPlayer.GetButtonTimedPressUp(inputName, 0f, PlayerSettings.pressDelay))
             return true;
         
         // Long press instead toggles engine vectoring
