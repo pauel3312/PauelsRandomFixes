@@ -148,7 +148,6 @@ internal class FPSBoundMouseFix : ConfigurableFix
         __instance.positionOffset -= pointerDelta * _mapPanSensitivity.Value / mapScale;
     }
     
-    
     [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.MapControls))]
     [HarmonyTranspiler]
     internal static IEnumerable<CodeInstruction> DynamicMap_FPSBoundFix(IEnumerable<CodeInstruction> instructions)
@@ -204,7 +203,6 @@ internal class FPSBoundMouseFix : ConfigurableFix
         return matcher.InstructionEnumeration();
     }
     // End of Map panning
-    
     
     // Cockpit freelook (with VJ on + Freelook button, and with regular Freelook)
     [HarmonyPatch(typeof(CameraCockpitState), nameof(CameraCockpitState.UpdateState))]
@@ -273,13 +271,13 @@ internal class FPSBoundMouseFix : ConfigurableFix
         
         // Find Pan View and Tilt View axis getters
         // Then expand them to use AxisRelative
-        PatchOrbitAxisGetter(matcher, "Pan View", OpCodes.Stloc_3);
-        PatchOrbitAxisGetter(matcher, "Tilt View", OpCodes.Stloc_S);
+        PatchOrbitAxisGetter(matcher, "Pan View", OpCodes.Stloc_2);
+        PatchOrbitAxisGetter(matcher, "Tilt View", OpCodes.Stloc_3);
         
         // Find this.panView or this.tiltView blocks, one has axis to load reference ldloc.2, other ldloc.3
         // Then remove their absolute mult and deltaTime mult as those are already accounted for via AxisRelative
+        OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_2);
         OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_3);
-        OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_S);
         
         // Find Zoom View axis getter, then expand it and use AxisRelative
         PatchOrbitZoom(matcher);
