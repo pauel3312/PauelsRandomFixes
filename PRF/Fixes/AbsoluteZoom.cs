@@ -70,6 +70,12 @@ internal class AbsoluteZoom : ConfigurableFix
     }
     
     
+    
+    /// <summary>
+    /// Adds sensitivity to cockpit camera fov.
+    /// </summary>
+    /// <param name="instructions"></param>
+    /// <returns></returns>
     [HarmonyPatch(typeof(CameraCockpitState), nameof(CameraCockpitState.UpdateState))]
     [HarmonyTranspiler]
     public static IEnumerable<CodeInstruction> CockpitFovAdjFix(IEnumerable<CodeInstruction> instructions)
@@ -97,6 +103,8 @@ internal class AbsoluteZoom : ConfigurableFix
                 )
             );
         }
+        else
+            PRF.Logger.LogWarning("Failed to find cockpit fov adjustment constant.");
         
         return matcher.InstructionEnumeration();
     }

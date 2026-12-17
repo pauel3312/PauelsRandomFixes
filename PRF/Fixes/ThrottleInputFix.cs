@@ -118,7 +118,7 @@ internal class ThrottleInputFix : ConfigurableFix
     [HarmonyPrefix]
     [HarmonyPriority(Priority.Last)]
 // ReSharper disable once InconsistentNaming
-    private static bool PlayerThrottleAxis1ControlsPrefix(PilotPlayerState __instance)
+    private static bool PlayerThrottleAxis1ControlsReplacer(PilotPlayerState __instance)
     {
         var inputPlayer = __instance.player;
         var throttleInput = Mathf.Clamp(inputPlayer.GetAxisRaw("Throttle"), -1f, 1f);
