@@ -271,22 +271,30 @@ internal class FPSBoundMouseFix : ConfigurableFix
         
         // Find Pan View and Tilt View axis getters
         // Then expand them to use AxisRelative
-#if DEBUG
-        PatchOrbitAxisGetter(matcher, "Pan View", OpCodes.Stloc_3);
-        PatchOrbitAxisGetter(matcher, "Tilt View", OpCodes.Stloc_S);
-#else
-        PatchOrbitAxisGetter(matcher, "Pan View", OpCodes.Stloc_2);
-        PatchOrbitAxisGetter(matcher, "Tilt View", OpCodes.Stloc_3);
-#endif
+        if (Debug.isDebugBuild)
+        {
+            PatchOrbitAxisGetter(matcher, "Pan View", OpCodes.Stloc_3);
+            PatchOrbitAxisGetter(matcher, "Tilt View", OpCodes.Stloc_S);
+        }
+        else
+        {
+            PatchOrbitAxisGetter(matcher, "Pan View", OpCodes.Stloc_2);
+            PatchOrbitAxisGetter(matcher, "Tilt View", OpCodes.Stloc_3);
+        }
+        
         // Find this.panView or this.tiltView blocks, one has axis to load reference ldloc.2, other ldloc.3
         // Then remove their absolute mult and deltaTime mult as those are already accounted for via AxisRelative
-#if DEBUG
-        OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_3);
-        OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_S);
-#else
-        OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_2);
-        OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_3);
-#endif
+        if (Debug.isDebugBuild)
+        {
+            OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_3);
+            OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_S);
+        }
+        else
+        {
+            OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_2);
+            OrbitViewSetterCleanup(matcher, OpCodes.Ldloc_3);
+        }
+        
         // Find Zoom View axis getter, then expand it and use AxisRelative
         PatchOrbitZoom(matcher);
         
