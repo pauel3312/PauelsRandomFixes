@@ -19,8 +19,8 @@ internal class DismountedPilotCollisionFix(ConfigFile config) : ConfigurableFix(
     {
         ConfigurePilotCollisionLayer();
         
-        var colliders = __instance.GetComponentsInChildren<Collider>(true);
-        foreach (var collider in colliders)
+        
+        foreach (var collider in new[] {__instance.pilotCollider, __instance.deadCollider})
         {
             if (collider == null || collider.isTrigger)
                 continue;
