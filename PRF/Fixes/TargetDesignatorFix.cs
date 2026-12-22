@@ -1,8 +1,9 @@
 #if CLIENT
 using BepInEx.Configuration;
 using HarmonyLib;
+using NuclearOption.PhysicalHUD;
+using NuclearOption.UIStyleSystem;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace PRF.Fixes;
 
@@ -13,9 +14,6 @@ internal class TargetDesignatorFix : ConfigurableFix
     private static ConfigEntry<bool> _alwaysShowIcon = null!;
     private static ConfigEntry<bool> _fadeWhenSafetyOn = null!;
     private static ConfigEntry<float> _opacitySafetyOn = null!;
-    
-    private static Image _cachedDesignator = null!;
-    private static CanvasGroup _opacityGroup = null!;
     
     public TargetDesignatorFix(ConfigFile config) : base(config)
     {
@@ -34,15 +32,28 @@ internal class TargetDesignatorFix : ConfigurableFix
         " selected, and not properly updating on gear-up state until weapons are swapped.";
     
     [HarmonyPatch(typeof(CombatHUD), nameof(CombatHUD.LateUpdate))]
+    [HarmonyPatch(typeof(CombatHUD), nameof(CombatHUD.UpdatePhysicalWeaponState))]
     [HarmonyPostfix]
     [HarmonyPriority(Priority.Last)]
     private static void Postfix(CombatHUD __instance)
     {
-        var designator = __instance.targetDesignator;
-        if (designator == null)
-            return;
+        var weaponState = __instance.weaponState;
         
-        VerifyIcon(designator);
+        MeshRenderer? physicalDesignator;
+        if (weaponState is PhysicalHUDWeaponState ws)
+        {
+            physicalDesignator = ws.targetDesignator;
+        }
+        else
+        {
+            PRF.Logger.LogWarning($"Weapon state {__instance.weaponState.GetType().Name} is not PhysicalHUDWeaponState");
+            return;
+        }
+        if (physicalDesignator == null)
+            return;
+        var designator = physicalDesignator;
+        // var startText =
+        //     $"Got {(designator.enabled ? "enabled" : "disabled")} designator with color {designator.GetColor()}";
         
         var aircraft = __instance.aircraft;
         
@@ -51,7 +62,7 @@ internal class TargetDesignatorFix : ConfigurableFix
         if (aircraft == null)
         {
             designator.enabled = false;
-            _opacityGroup.alpha = 1f;
+            designator.SetColor(ThemeManager.Active.ColorTheme.AllClear);
             return;
         }
         
@@ -64,27 +75,19 @@ internal class TargetDesignatorFix : ConfigurableFix
         // Use weapon safety as primary check and only fall-back to gear up check if that fails
         var safetyOn = station?.SafetyIsOn(aircraft) ?? !gearFullyRetracted;
         
-        // Account for HUDSlingState's own behaviour where it shows/hides it depending on sling state
-        var slingSuppressed = __instance.weaponState is HUDSlingState && !designator.enabled;
         
         var shouldShowIcon = _alwaysShowIcon.Value || !safetyOn;
         
-        designator.enabled = shouldShowIcon && !slingSuppressed;
-        
+        designator.enabled = shouldShowIcon;
+
         // Additional optional fading out effect if _fadeWhenSafetyOn is on
-        _opacityGroup.alpha = shouldShowIcon && _fadeWhenSafetyOn.Value && safetyOn ? _opacitySafetyOn.Value : 1f;
-    }
-    
-    private static void VerifyIcon(Image designator)
-    {
-        if (_cachedDesignator == designator && _opacityGroup != null)
-            return;
+        if (shouldShowIcon && _fadeWhenSafetyOn.Value && safetyOn)
+            designator.SetColor(ThemeManager.Active.ColorTheme.AllClear.WithAlpha(_opacitySafetyOn.Value));
+        designator.transform.localScale = Vector3.one;
         
-        _cachedDesignator = designator;
+        // PRF.Logger.LogDebug(startText + $"; now {(designator.enabled ? "enabled" : "disabled")} with color {designator.GetColor()}");
         
-        _opacityGroup = designator.GetComponent<CanvasGroup>() ?? designator.gameObject.AddComponent<CanvasGroup>();
-        _opacityGroup.interactable = false;
-        _opacityGroup.blocksRaycasts = false;
+        ws.targetDesignator = designator;
     }
 }
 #endif
