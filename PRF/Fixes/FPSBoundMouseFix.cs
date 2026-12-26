@@ -8,7 +8,6 @@ using HarmonyLib;
 using NuclearOption.UI;
 using Rewired;
 using UnityEngine;
-using Input = UnityEngine.Input;
 
 namespace PRF.Fixes;
 
@@ -23,7 +22,6 @@ internal class FPSBoundMouseFix : ConfigurableFix
     private static ConfigEntry<float> _orbitCamSensitivity = null!;
     private static ConfigEntry<float> _orbitZoomSensitivity = null!;
     
-    private static ConfigEntry<bool> _useMouseForMap = null!;
     private static ConfigEntry<bool> _disablePanTiltOnMap = null!;
     
     // ReSharper disable once InconsistentNaming
@@ -34,19 +32,11 @@ internal class FPSBoundMouseFix : ConfigurableFix
     
     private static bool _skipNextVjUpdate;
     
-    private static bool _mapDragActive;
-    private static Vector2 _lastMapPointerLocal;
-    private static int _lastMapDragFrame = -1;
-    
     public FPSBoundMouseFix(ConfigFile config) : base(config)
     {
         _enableCenteringDuringFreelook = config.Bind(GetType().Name + " - Misc", "Enable Centering VJ During Freelook",
             false,
             "Enable centering force to act on Virtual Joystick while freelook is active (instead of freezing last input)");
-        
-        _useMouseForMap = config.Bind(GetType().Name + " - Misc", "Pixel-perfect mouse on map",
-            true,
-            "This enables a direct Pixel Perfect mode for map panning. Interferes with the default implementation, for most use cases, you never want to have this be different from disable pan/tilt");
         
         _disablePanTiltOnMap = config.Bind(GetType().Name + " - Misc", "Disable Pan/Tilt binds for map panning",
             true,
@@ -95,114 +85,6 @@ internal class FPSBoundMouseFix : ConfigurableFix
     private static float GetVirtualJoystickCenteringForce() => _virtualJoystickCenteringForce.Value * 4f;
     private static float GetVirtualJoystickSensitivityX() => _virtualJoystickSensitivityX.Value * 0.5f;
     private static float GetVirtualJoystickSensitivityY() => _virtualJoystickSensitivityY.Value * 0.5f;
-    
-    // Map panning
-    // Custom canvas movement implementation based on cursor travel distance to account for mouse sensitivity, DPI,
-    // screen resolution etc. and make 1.0 sens movement be 1:1 cursor to canvas pixel movement
-    [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.MapControls))]
-    [HarmonyPrefix]
-    // ReSharper disable once InconsistentNaming
-    private static void ExactMapDrag(DynamicMap __instance)
-    {
-        if (!_useMouseForMap.Value) return;
-        
-        if (!Input.GetMouseButton(0))
-        {
-            _mapDragActive = false;
-            _lastMapDragFrame = -1;
-            return;
-        }
-        
-        var backgroundRect = __instance.mapBackground.rectTransform;
-        Camera? eventCamera = null;
-        var canvas = __instance.maximizedMapCanvas;
-        if (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay)
-            eventCamera = canvas.worldCamera;
-        
-        
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(backgroundRect,
-                Input.mousePosition, eventCamera, out var pointerLocal))
-        {
-            _mapDragActive = false;
-            _lastMapDragFrame = -1;
-            return;
-        }
-        
-        if (!_mapDragActive || Input.GetMouseButtonDown(0) || _lastMapDragFrame != Time.frameCount - 1)
-        {
-            // Executed only on the first frame of movement.
-            _mapDragActive = true;
-            _lastMapPointerLocal = pointerLocal;
-            _lastMapDragFrame = Time.frameCount;
-            return;
-        }
-        
-        var pointerDelta = pointerLocal - _lastMapPointerLocal;
-        
-        _lastMapPointerLocal = pointerLocal;
-        _lastMapDragFrame = Time.frameCount;
-        var mapScale = __instance.mapImage.transform.localScale.x;
-        if (Mathf.Abs(mapScale) < 0.000001f)
-            return;
-        
-        __instance.positionOffset -= pointerDelta * _mapPanSensitivity.Value / mapScale;
-    }
-    
-    [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.MapControls))]
-    [HarmonyTranspiler]
-    internal static IEnumerable<CodeInstruction> DynamicMap_FPSBoundFix(IEnumerable<CodeInstruction> instructions)
-    {
-        var matcher = new CodeMatcher(instructions);
-        var patched = 0;
-        
-        while (true)
-        {
-            // 1 block of:
-            // ldc.r4 (absolute multiplier, e.g. 150f)
-            // call for unscaledDeltaTime
-            // mul
-            // This is so that the other use of unscaledDeltaTime call is not found as that's not for mouse map panning
-            // Technically could patch that one too, but it's out of scope for this, as usual map panning would be with
-            // this method that's done when holding LMB + using Pan/Tilt View from mouse
-            // Instead of directly custom binding "Move Map Horizontal/Vertical" to mouse
-            
-            matcher.MatchForward(
-                false,
-                new CodeMatch(OpCodes.Ldc_R4, 150f),
-                new CodeMatch(OpCodes.Call, ReusedRefs.GetUnscaledDeltaTime),
-                new CodeMatch(OpCodes.Ldc_R4, 0.03f)
-            );
-            
-            if (!matcher.IsValid)
-                break;
-            
-            // Old functionality can remain here, map movement can be done via "Move Map Horizontal/Vertical", which is
-            // not bound to mouse by default and would be very unorthodox to do so (it'd make map move on any mouse movement)
-            // So we can leave this as is, where it's treated as absolute input only, getting its deltaTime multiplication
-            // And then the second method is in the Input.GetMouseButton(0) block, which is only active while holding LMB,
-            // similarly here it'd be highly unorthodox to rebind gamepad bind for this, so we can just treat this as relative
-            // only and retain the simple transpiler removing the excess deltaTime multiplication
-            //
-            // So this stays at the fixed calibrated 25 * Min(1, 0.03), while that could be further replaced to be
-            // 25 * 0.03 or even 0.75 at default calibration and be adjusted by config, this keeps it less invasive and
-            // easier to see where it's coming from in original code
-            
-            // 150 => GetMapPanSensitivity which is _mapPanSensitivity * 25 so 25f by default
-            // Update during rewrite: Found that 20.875f is a more accurate 1:1 calibration as default for 1.0 config
-            // MapPanSensitivity is set to 0 if vanilla panning is disabled, therefore, this has correct behaviour.
-            matcher.SetAndAdvance(OpCodes.Call, ReusedRefs.MapPanSensitivity);
-            // unscaledDeltaTime => 1f, this is in a Mathf.Min function
-            matcher.SetAndAdvance(OpCodes.Ldc_R4, 1f);
-            
-            patched++;
-        }
-        
-        if (patched != 1)
-            PRF.Logger.LogWarning($"FPSBoundMouseFix: Expected 1 map control axis match, patched {patched}.");
-        
-        return matcher.InstructionEnumeration();
-    }
-    // End of Map panning
     
     // Cockpit freelook (with VJ on + Freelook button, and with regular Freelook)
     [HarmonyPatch(typeof(CameraCockpitState), nameof(CameraCockpitState.UpdateState))]
@@ -712,9 +594,6 @@ internal class FPSBoundMouseFix : ConfigurableFix
             AccessTools.Method(
                 typeof(FPSBoundMouseFix), nameof(GetCockpitAxisRelative),
                 [typeof(Player), typeof(string), typeof(float), typeof(float)]);
-        
-        internal static MethodInfo MapPanSensitivity { get; }
-            = AccessTools.Method(typeof(FPSBoundMouseFix), nameof(GetMapPanSensitivityForDefaultImpl));
         
         internal static MethodInfo CockpitFreelookSensitivity { get; }
             = AccessTools.Method(typeof(FPSBoundMouseFix), nameof(GetCockpitFreelookSensitivity));
