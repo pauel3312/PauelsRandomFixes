@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using BepInEx.Configuration;
 using HarmonyLib;
 using NuclearOption.Networking;
@@ -33,8 +34,8 @@ internal class ExplosionKillAttributionFix(ConfigFile config) : ConfigurableFix(
 #pragma warning restore Harmony003
             return;
         
-        if (!UnitRegistry.TryGetPersistentUnit(killedID, out var persistentUnit) || persistentUnit == null ||
-            persistentUnit.unit == null) return;
+        if (!UnitRegistry.TryGetPersistentUnit(killedID, out var persistentUnit) ||
+            persistentUnit?.unit == null) return;
         
         RecordKill(persistentUnit.unit, killedID, killerID);
     }
@@ -88,18 +89,12 @@ internal class ExplosionKillAttributionFix(ConfigFile config) : ConfigurableFix(
         if (currentOwner.IsValid)
 #pragma warning restore Harmony003
         {
-            for (var i = RecentKills.Count - 1; i >= 0; i--)
+            foreach (var record in from r in RecentKills
+                     where r.KilledID == currentOwner
+                     let distanceSqr = (r.Position - shockwavePosition).sqrMagnitude
+                     where !(distanceSqr > r.MatchRadiusSqr)
+                     select r)
             {
-                var record = RecentKills[i];
-                
-                if (record.KilledID != currentOwner)
-                    continue;
-                
-                var distanceSqr = (record.Position - shockwavePosition).sqrMagnitude;
-                
-                if (distanceSqr > record.MatchRadiusSqr)
-                    continue;
-                
                 killerID = record.KillerID;
                 return true;
             }
@@ -133,13 +128,7 @@ internal class ExplosionKillAttributionFix(ConfigFile config) : ConfigurableFix(
     
     private static void RemoveOldEntries(float now)
     {
-        for (var i = RecentKills.Count - 1; i >= 0; i--)
-        {
-            if (now - RecentKills[i].Time <= AttributionWindow)
-                continue;
-            
-            RecentKills.RemoveAt(i);
-        }
+        RecentKills.RemoveAll(k => now - k.Time > AttributionWindow);
     }
     
     private readonly struct RecentKill

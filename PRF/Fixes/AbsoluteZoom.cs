@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection.Emit;
 using BepInEx.Configuration;
 using HarmonyLib;
+using Rewired;
 using UnityEngine;
 
 namespace PRF.Fixes;
@@ -19,6 +20,8 @@ internal class AbsoluteZoom : ConfigurableFix
     private static ConfigEntry<bool> _useAbsolute = null!;
     private static ConfigEntry<bool> _useNegative = null!;
     private static ConfigEntry<bool> _invertAxis = null!;
+    private static ConfigEntry<bool> _useScrollOnMap = null!;
+    private static float? _currentMapZoom;
     
     public AbsoluteZoom(ConfigFile config) : base(config)
     {
@@ -45,6 +48,9 @@ internal class AbsoluteZoom : ConfigurableFix
             new ConfigDescription(
                 "Sensitivity of the default RELATIVE zoom in flyby view. Only works if this is set to relative mode.",
                 new AcceptableValueRange<float>(0f, 30f)));
+        _useScrollOnMap = config.Bind(GetType().Name, "Use scroll on map", false,
+            "Forces the use of the scroll wheel to zoom the map. When this is on, ONLY the scroll wheel zooms the map.\n" +
+            "It's advised to debind the scroll wheel from the regular zoom view axis if you wanna use this.");
     }
     
     protected override string Description =>
@@ -68,8 +74,6 @@ internal class AbsoluteZoom : ConfigurableFix
         cam.mainCamera.fieldOfView = Mathf.Lerp(__instance.minFOV, __instance.maxFOV, input);
         cam.cockpitCamRender.fieldOfView = cam.mainCamera.fieldOfView;
     }
-    
-    
     
     /// <summary>
     /// Adds sensitivity to cockpit camera fov.
@@ -187,6 +191,57 @@ internal class AbsoluteZoom : ConfigurableFix
         }
         
         return matcher.InstructionEnumeration();
+    }
+    
+    [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.MapControls))]
+    [HarmonyTranspiler]
+    public static IEnumerable<CodeInstruction> MapControlsTranspiler(IEnumerable<CodeInstruction> instructions)
+    {
+        var matcher = new CodeMatcher(instructions)
+            .MatchForward(true,
+                new CodeMatch(OpCodes.Call, AccessTools.Method(typeof(DynamicMap), nameof(DynamicMap.SetZoomLevel)))
+            );
+        if (matcher.IsValid)
+        {
+            matcher.RemoveInstructionsInRange(0, matcher.Pos);
+            matcher.Start();
+            matcher.InsertAndAdvance(
+                new CodeInstruction(OpCodes.Ldarg_0),
+                new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(AbsoluteZoom), nameof(AbsoluteZoom.HandleMapZoom)))
+                );
+        }
+        else PRF.Logger.LogWarning("Failed to find DynamicMap.SetZoomLevel");
+
+        return matcher.InstructionEnumeration();
+    }
+    
+    private static void HandleMapZoom(DynamicMap map)
+    {
+        var temp = GetZoomForMap();
+        var zoom = StandardToMapRange(temp);
+        map.SetZoomLevel(zoom);
+    }
+    
+    private static float GetZoomForMap()
+    {
+        if (!_useScrollOnMap.Value) return GetZoomInput();
+        _currentMapZoom ??= GetZoomInput();
+        var mouse = ReInput.controllers.Mouse;
+        var scroll = mouse.GetAxisRaw(2); // index 0 = first axis (scroll wheel)
+        _currentMapZoom += scroll * 0.02f;
+        return _currentMapZoom!.Value;
+    }
+    
+    private static float StandardToMapRange(float input)
+    {
+        return Mathf.Lerp(1f, 40f, input);
+    }
+    
+    [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.Minimize))]
+    [HarmonyPostfix]
+    public static void MinimizePostfix(DynamicMap __instance)
+    {
+        _currentMapZoom = null;
     }
     
     private static float GetZoomInput()
